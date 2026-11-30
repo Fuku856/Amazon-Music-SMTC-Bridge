@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AmazonMusicSmtc.Localization;
 
 namespace AmazonMusicSmtc;
 
@@ -67,6 +68,24 @@ internal sealed class Settings
     public MetadataSource MetadataSource { get; set; } = MetadataSource.Auto;
 
     /// <summary>
+    /// The language the user picked from the tray menu. Null until they pick one,
+    /// which means "follow Windows": existing users updating from a Japanese-only
+    /// build keep seeing Japanese instead of being switched to English.
+    /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public UiLanguage? Language { get; set; }
+
+    /// <summary>The language actually shown: the saved choice, or the OS one.</summary>
+    [JsonIgnore]
+    public UiLanguage EffectiveLanguage => Language ?? OsLanguage;
+
+    // Captured once, before Strings.Apply overrides the thread's UI culture.
+    private static readonly UiLanguage OsLanguage =
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja"
+            ? UiLanguage.Japanese
+            : UiLanguage.English;
+
+    /// <summary>
     /// 0 means "not chosen yet": the bridge picks a random port from the dynamic
     /// range on first run and saves it here. Anything that reaches this port can
     /// run script in Amazon Music's signed-in renderer, so the conventional 9222 is
@@ -79,6 +98,15 @@ internal sealed class Settings
     /// found running without one, including when the user starts it normally.
     /// </summary>
     public bool AutoRelaunchAmazonMusic { get; set; } = true;
+
+    /// <summary>
+    /// Re-register the bridge's SMTC session when Amazon Music takes the current
+    /// session slot. Off by default: re-registering briefly drops the session,
+    /// which makes media UIs flicker and may disturb scrobblers mid-track, so it
+    /// is opt-in for people who rely on the "current session" (media keys,
+    /// the Windows media flyout).
+    /// </summary>
+    public bool SessionPriority { get; set; }
 
     /// <summary>
     /// Off by default: covers stay in memory only and nothing is written to disk.
