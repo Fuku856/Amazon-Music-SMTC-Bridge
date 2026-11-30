@@ -54,13 +54,15 @@ internal static class Strings
 
     public static string LogHint => Get(nameof(LogHint));
 
+    /// <summary>
+    /// Switches only the UI culture, which picks the resource strings. The
+    /// formatting culture (dates, numbers) stays with the user's regional settings.
+    /// </summary>
     public static void Apply(UiLanguage language)
     {
         var culture = CultureInfo.GetCultureInfo(language == UiLanguage.Japanese ? "ja" : "en");
 
-        Thread.CurrentThread.CurrentCulture = culture;
         Thread.CurrentThread.CurrentUICulture = culture;
-        CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
 

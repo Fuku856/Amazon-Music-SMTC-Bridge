@@ -115,6 +115,12 @@ internal sealed class BridgeForm : Form
 
     public BridgeForm()
     {
+        // Every size below is written for 96 DPI. Declaring that lets WinForms scale
+        // the window, paddings and fixed row heights together with the fonts, which
+        // already grow with the system DPI on their own.
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        AutoScaleMode = AutoScaleMode.Dpi;
+
         Text = Program.AppName;
         ClientSize = new Size(1000, 620);
         // A normal taskbar window: the log can be minimised and restored like
@@ -125,7 +131,7 @@ internal sealed class BridgeForm : Form
         BackColor = Theme.Background;
 
         _settings = Settings.Load();
-        Strings.Apply(_settings.Language);
+        Strings.Apply(_settings.EffectiveLanguage);
 
         _logTitle = new Label
         {
@@ -366,6 +372,8 @@ internal sealed class BridgeForm : Form
         var item = new ToolStripMenuItem(text) { Tag = language };
         item.Click += (_, _) =>
         {
+            // Comparing the saved choice, not the effective one: picking the language
+            // that is already shown via the OS still pins it.
             if (_settings.Language == language)
                 return;
 
@@ -382,8 +390,8 @@ internal sealed class BridgeForm : Form
 
     private void UpdateLanguageChecks()
     {
-        _englishItem.Checked = _settings.Language == UiLanguage.English;
-        _japaneseItem.Checked = _settings.Language == UiLanguage.Japanese;
+        _englishItem.Checked = _settings.EffectiveLanguage == UiLanguage.English;
+        _japaneseItem.Checked = _settings.EffectiveLanguage == UiLanguage.Japanese;
     }
 
     private void ApplyLanguage()
