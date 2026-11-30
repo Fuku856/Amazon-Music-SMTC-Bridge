@@ -16,14 +16,10 @@ internal static class Theme
     public static readonly Color TextDisabled = Color.FromArgb(95, 102, 112);
     public static readonly Color Hover = Color.FromArgb(45, 49, 56);
     public static readonly Color Accent = Color.FromArgb(190, 198, 208);
-    public static readonly Color CloseHover = Color.FromArgb(92, 44, 50);
-    public static readonly Color CloseText = Color.FromArgb(255, 205, 205);
 
     private static readonly string UiFontName = ResolveFont("Segoe UI Variable Text", "Segoe UI");
-    private static readonly string TitleFontName = ResolveFont("Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI");
     private static readonly string MonoFontName = ResolveFont("Cascadia Mono", "Consolas", "Courier New");
 
-    public static readonly Font TitleFont = new(TitleFontName, 11f, FontStyle.Bold, GraphicsUnit.Point);
     public static readonly Font BodyFont = new(UiFontName, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
     public static readonly Font CaptionFont = new(UiFontName, 8.25f, FontStyle.Bold, GraphicsUnit.Point);
     public static readonly Font MonoFont = new(MonoFontName, 9.75f, FontStyle.Regular, GraphicsUnit.Point);

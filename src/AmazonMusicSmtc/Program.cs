@@ -44,7 +44,7 @@ internal static class Program
 /// Hidden host window. SMTC is acquired per-HWND, so the bridge needs a real
 /// window even though it never shows one during normal operation.
 /// </summary>
-internal sealed class BridgeForm : DarkChromeForm
+internal sealed class BridgeForm : Form
 {
     /// <summary>
     /// How long a manual restart is given before the process watcher is allowed to
@@ -122,6 +122,7 @@ internal sealed class BridgeForm : DarkChromeForm
         ShowInTaskbar = true;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 460);
+        BackColor = Theme.Background;
 
         _settings = Settings.Load();
         Strings.Apply(_settings.Language);
@@ -188,8 +189,6 @@ internal sealed class BridgeForm : DarkChromeForm
         content.Controls.Add(card);
         content.Controls.Add(_logHint);
         Controls.Add(content);
-
-        UpdateChromeAccessibility();
 
         // Built here rather than in InitializeAsync so PublishTrack can never see a
         // null gate. It reports "not running" until the first poll, which is the
@@ -391,7 +390,7 @@ internal sealed class BridgeForm : DarkChromeForm
     {
         _logTitle.Text = Strings.LogTitle;
         _logHint.Text = Strings.LogHint;
-        UpdateChromeAccessibility();
+        _log.AccessibleName = Strings.LogTitle;
 
         _showLogItem.Text = Strings.ShowLog;
         _sourceMenu.Text = Strings.SourceMenu;
@@ -447,26 +446,6 @@ internal sealed class BridgeForm : DarkChromeForm
         }
     }
 
-    private void UpdateChromeAccessibility()
-    {
-        if (_log is not null)
-            _log.AccessibleName = Strings.LogTitle;
-
-        MinimizeButton.AccessibleName = Strings.MinimizeWindow;
-        MaximizeButton.AccessibleName = WindowState == FormWindowState.Maximized
-            ? Strings.RestoreWindow
-            : Strings.MaximizeWindow;
-        CloseButton.AccessibleName = Strings.CloseWindow;
-    }
-
-    protected override void OnResize(EventArgs e)
-    {
-        base.OnResize(e);
-
-        if (_log is not null)
-            UpdateChromeAccessibility();
-    }
-
     private ToolStripMenuItem Toggle(string text, string tooltip, bool initial, Action<bool> onChanged)
     {
         var item = new ToolStripMenuItem(text)
@@ -492,6 +471,10 @@ internal sealed class BridgeForm : DarkChromeForm
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+
+        // Every handle, not only the first: a recreated window would otherwise come
+        // back with the light system title bar.
+        WindowTheme.Apply(Handle);
 
         if (_initialized)
             return;

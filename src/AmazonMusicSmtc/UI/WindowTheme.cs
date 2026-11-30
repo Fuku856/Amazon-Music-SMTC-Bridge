@@ -8,6 +8,8 @@ internal static class WindowTheme
     private const int DwmwaUseImmersiveDarkModeLegacy = 19;
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwaBorderColor = 34;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
     private const int DwmwcpRound = 2;
 
     [DllImport("dwmapi.dll")]
@@ -16,6 +18,13 @@ internal static class WindowTheme
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr hwnd, string? subAppName, string? subIdList);
 
+    /// <summary>
+    /// Darkens the standard title bar instead of drawing a custom one, so Windows
+    /// keeps handling resizing, Snap Layouts, the window menu and DPI scaling.
+    /// Windows 10 2004+ gets the system dark title bar; Windows 11 additionally
+    /// takes the exact theme colours. Attributes an OS does not know simply fail,
+    /// so each call is best effort.
+    /// </summary>
     public static void Apply(IntPtr handle)
     {
         var dark = 1;
@@ -25,9 +34,16 @@ internal static class WindowTheme
         var rounded = DwmwcpRound;
         DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref rounded, sizeof(int));
 
-        var border = Theme.Border;
-        var colorRef = border.R | border.G << 8 | border.B << 16;
-        DwmSetWindowAttribute(handle, DwmwaBorderColor, ref colorRef, sizeof(int));
+        SetColor(handle, DwmwaBorderColor, Theme.Border);
+        SetColor(handle, DwmwaCaptionColor, Theme.Background);
+        SetColor(handle, DwmwaTextColor, Theme.Text);
+    }
+
+    private static void SetColor(IntPtr handle, int attribute, Color color)
+    {
+        // COLORREF is 0x00BBGGRR.
+        var colorRef = color.R | color.G << 8 | color.B << 16;
+        DwmSetWindowAttribute(handle, attribute, ref colorRef, sizeof(int));
     }
 
     public static void ApplyDarkScrollBars(IntPtr handle) =>
