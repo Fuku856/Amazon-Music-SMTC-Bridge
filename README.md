@@ -2,64 +2,81 @@
 
 [English](README.md) | [日本語](README.ja.md)
 
-The Windows version of Amazon Music exposes only part of its information through SMTC (System Media Transport Controls), so SMTC-based scrobblers such as [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler) do not work correctly.
+Amazon Music for Windows only hands part of its metadata to SMTC (System Media Transport
+Controls), so SMTC-based scrobblers such as
+[Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler) cannot work correctly.
 
-This app compensates for that by **publishing a separate SMTC session with complete metadata**.
+This app fixes that by **publishing a separate SMTC session that carries the complete metadata**.
 
 ---
 
-## What is the problem? (measured)
+## What exactly is broken (measured)
 
-Target: Amazon Music 9.5.2.2478 (Microsoft Store version)
+Tested against: Amazon Music 9.5.2.2478 (Microsoft Store version)
 
-What Amazon Music exposes through SMTC during playback:
+What Amazon Music puts on SMTC while playing:
 
 | Field | Amazon Music | This app |
 |---|---|---|
-| Title | ❌ Usually empty (only some tracks have it) | ✅ Retrieved |
+| Title | ❌ Empty in practice (filled for a few tracks only) | ✅ |
 | Artist | ✅ | ✅ |
 | AlbumTitle | ❌ Always empty | ✅ |
 | AlbumArtist | ❌ Always empty | ✅ |
 | Thumbnail (artwork) | ❌ Always missing | ✅ |
 | Timeline (track length) | ❌ Always `00:00:00` | ✅ |
 
-With an empty Title, a scrobbler cannot identify the track and therefore cannot scrobble it.
+With an empty title a scrobbler cannot identify the track, so nothing gets scrobbled.
 
-> **About Title**: It is usually empty. A very small number of tracks do have it, but in a 3-minute slow-playback test (skipping tracks every 25–30 seconds) it was **never populated once**.
+> **About Title**: it is empty in practice. A few tracks do come through filled in, but in a
+> 3-minute slow-playback test (skipping every 25-30 seconds) it was **never** populated once.
 > AlbumTitle / AlbumArtist / artwork / track length were **missing in every sample**.
 
 ## How it works
 
-Amazon Music's session **cannot** be modified. SMTC metadata belongs to the publishing process, and `GlobalSystemMediaTransportControlsSessionManager` only provides read access and playback controls. This app therefore creates its own session.
+Amazon Music's own session **cannot** be fixed. SMTC metadata belongs to the process that
+published it, and `GlobalSystemMediaTransportControlsSessionManager` only offers reading and
+playback control. So this app stands up a session of its own.
 
-There are two metadata sources, and by default the one that is available is selected automatically.
+There are two metadata sources; by default whichever one is usable is picked automatically.
 
-**CDP (default, recommended)** — Amazon Music is built with CEF (Chromium 79), so if it is restarted with `--remote-debugging-port`, the renderer can be read directly. The source is the internal Vuex store.
+**CDP (default, recommended)** - Amazon Music is built on CEF (Chromium 79), so relaunching it
+with `--remote-debugging-port` lets the renderer be read directly. The source is the internal
+Vuex store.
 
 ```
-Amazon Music renderer (CDP)  ──> title / artist / album / artwork
-                                  / playback position / track length (all at millisecond precision)
-Amazon Music SMTC session    ──> play / pause state
+Amazon Music renderer (CDP)  ──> title / artist / album / artwork / position
+                                 / track length (all at millisecond precision)
+Amazon Music's SMTC session  ──> play / pause state
                                         │
                                         ▼
-                          this app's SMTC session (complete)
+                          This app's SMTC session (complete)
                                         │
-                          control buttons are forwarded to Amazon Music
+                          Control buttons are relayed to Amazon Music
 ```
 
-**Notifications (fallback)** — the previous method. It does not require restarting Amazon Music, but tracks are not updated while Amazon Music has focus (see below).
+**Notification (fallback)** - the original approach. It does not require restarting Amazon Music,
+but the track will not update while Amazon Music has focus (see below).
 
 ```
 Amazon Music track-change toast ──> title / artist / album / artwork
-Amazon Music SMTC session       ──> play / pause state
-Amazon Music Local Storage      ──> track length (best effort)
+Amazon Music's SMTC session     ──> play / pause state
+Amazon Music's Local Storage    ──> track length (best effort)
 ```
 
-> **About the album name**: With CDP, the app reads `track.album.name` from the store. The second link shown at the bottom of the player is the **playback context (playlist name)**, not the album, so it is intentionally not read.
+> **About the album name**: with CDP the app reads `track.album.name` from the store.
+> The second link shown at the bottom of the player is the **playback context (playlist name)**,
+> not the album, so it is deliberately not read.
 
 ### Session priority
 
-Windows chooses the "current" SMTC session (the one used by media keys and most SMTC consumers); there is no API to pin a session. If Windows switches to Amazon Music's own session, the bridge briefly unregisters and re-registers its session so it becomes the most recent source again. This is best effort: the media UI may flicker briefly, and Amazon Music can take over again on a later playback event. You can turn this behavior off with **Session priority** in the tray menu.
+Windows picks one SMTC session as the "current" one - the session media keys, the Windows media
+flyout and many SMTC consumers act on. There is no API to choose it. When **Session priority** is
+turned on and Windows hands the current session to Amazon Music's own (empty) session, the bridge
+briefly unregisters and re-registers its session so that it becomes the most recent source again.
+
+This is best effort and **off by default**: the media UI may flicker for a moment, and Amazon Music
+can take the slot back on a later playback event. Tools that let you pick apps individually, such as
+Pano Scrobbler, read every session and do not need it.
 
 ---
 
@@ -68,181 +85,279 @@ Windows chooses the "current" SMTC session (the one used by media keys and most 
 - Windows 10 1809 or later / Windows 11
 - Amazon Music (either the Microsoft Store version or the exe version)
 
-If you use the notification fallback (the default `Automatic` and `Notifications only`), you additionally need:
+When the notification fallback is in play (the default `Automatic` and `Notifications only`), you also need:
 
-- **Amazon Music Windows notifications enabled** (Settings > System > Notifications > Amazon Music)
-- Permission for "access to notifications" on first launch
+- **Windows notifications enabled for Amazon Music** (Settings > System > Notifications > Amazon Music)
+- The "notification access" permission granted on first launch
 
-If you set the source to `Debug port only`, notifications are never used and the permission above is not requested.
+Setting the metadata source to `Debug port only` means notifications are never used and the
+permission above is never requested.
 
 ## Installation
 
-Download **only `AmazonMusic-SMTC-Bridge_v<version>_install.cmd`** from Releases and double-click it. It downloads the package, trusts the certificate (one administrator confirmation), installs the app, and starts it.
+From the Releases page, download **only
+`AmazonMusic-SMTC-Bridge_v<version>_install.cmd`** and double-click it. It downloads the package,
+registers the certificate as trusted (one administrator prompt appears), installs, and then
+launches the app.
 
-If you already downloaded the `.msix`, place it in the same folder and it will be used instead (the download is skipped). This only works for the `.msix` of the same version.
+If you already downloaded the `.msix`, put it in the same folder and it will be used instead
+(the download is skipped). This only applies to a `.msix` of the same version.
 
-The installer is in English by default. On Japanese Windows it switches to Japanese automatically; you can force a language with `install.cmd -Lang ja` or `install.cmd -Lang en`.
+The installer shows English by default and switches to Japanese automatically on Japanese Windows.
+You can force a language with `install.cmd -Lang en` or `install.cmd -Lang ja`.
 
-### Manual installation
+### Installing manually
 
-Because the package is self-signed, the certificate must be trusted first. In **an administrator PowerShell**:
+The package is self-signed, so the certificate has to be trusted first. In an **elevated
+PowerShell**:
 
 ```powershell
 Import-Certificate -FilePath .\AmazonMusic-SMTC-Bridge_v1.0.0.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 ```
 
-Then in **a normal (non-administrator) PowerShell**:
+Then, in a **normal (non-elevated) PowerShell**:
 
 ```powershell
 Add-AppxPackage .\AmazonMusic-SMTC-Bridge_v1.0.0.msix
 ```
 
-Avoid double-clicking the `.cer`. The wizard defaults to importing the certificate into the current user's store, but MSIX signature validation only checks the local machine store, so installation fails with `0x800B0109` (root certificate not trusted). If you use the wizard, explicitly choose "Local Machine" → "Trusted Publishers".
+Avoid double-clicking the `.cer`. The wizard defaults to placing the certificate in the current
+user's store, but MSIX signature validation only looks at the local machine store, so the install
+fails with `0x800B0109` (the root certificate is not trusted). If you do use the wizard, explicitly
+choose "Local Machine" -> "Trusted People".
 
 ## Using it alongside other media apps (important)
 
-After installation, **two** SMTC sessions appear side by side. The native Amazon Music session remains empty, so in the tool that reads SMTC, **disable/block Amazon Music itself and enable this bridge**.
+After installation there are **two** SMTC sessions. Amazon Music's own session stays empty, so in
+any tool that reads SMTC you should **disable/block Amazon Music itself and enable this bridge**.
 
 ### Pano Scrobbler
 
-Otherwise you will scrobble twice.
+Left alone, you get double scrobbles.
 
-1. In Pano Scrobbler's app list, **disable Amazon Music**
+1. **Disable Amazon Music** in Pano Scrobbler's app list
 2. **Enable AmazonMusic SMTC Bridge**
 
-Pano Scrobbler shows a notification when it detects an unknown app, and you can enable the bridge from there.
+Pano Scrobbler posts a notification when it detects an unknown app, and you can enable it from
+there.
 
 ### FluentFlyout
 
-If you do not block Amazon Music itself in "App filtering", the empty session appears in the flyout and taskbar widget. The string to add to the blocklist is not `Amazon Music` (which you can select from the list) but **`AmazonMobileLLC`, typed manually**.
+Unless you block Amazon Music itself under "App filtering", its empty session shows up in the
+flyout and the taskbar widget. For the blocklist entry, **type `AmazonMobileLLC` by hand** rather
+than picking `Amazon Music` from the list - that is the reliable option.
 
-When Amazon Music exits, the bridge's session also disappears within about one second (the same applies to force-killing it). The only exception is while switching to a debug port; in that case the display is kept across the restart.
+When Amazon Music exits, this bridge's session disappears within about a second (including a
+forced kill). The only exception is while it is being swapped for a debug-port instance, where the
+display is kept across the restart.
 
-FluentFlyout matches app names and AUMIDs by **substring** (`IsSessionAllowed`). `AmazonMobileLLC` matches only Amazon Music's AUMID `AmazonMobileLLC.AmazonMusic_...!AmazonMobileLLC.AmazonMusic`, not this bridge (`AmazonMusicSmtc_...!App` / display name `AmazonMusic SMTC Bridge`).
+FluentFlyout matches on a **substring** of the app name and the AUMID (`IsSessionAllowed`).
+`AmazonMobileLLC` matches only Amazon Music's own AUMID
+`AmazonMobileLLC.AmazonMusic_...!AmazonMobileLLC.AmazonMusic`, and does not match this bridge
+(`AmazonMusicSmtc_...!App` / display name `AmazonMusic SMTC Bridge`).
 
-> **If you are using v1.1.0 or earlier**
-> The old version's display name was `Amazon Music SMTC Bridge`. Because FluentFlyout v2.14.0 now resolves session names from `shell:AppsFolder` (a side effect of adding Firefox-based browser support), the blocklist entry `Amazon Music` also matches the bridge and it disappears from the widget. Update this app to v1.2.0 or later, or change the blocklist entry to `AmazonMobileLLC` as described above.
-> Note that FluentFlyout caches app names statically, so **FluentFlyout must be restarted** for either workaround to take effect.
+> **If you are on v1.1.0 or earlier**
+> The old display name was `Amazon Music SMTC Bridge`. FluentFlyout v2.14.0 started resolving
+> session names from `shell:AppsFolder` (a side effect of supporting Firefox-based browsers), so
+> `Amazon Music` in the blocklist now matches the bridge too and it vanishes from the widget.
+> Either update this app to v1.2.0 or later, or rewrite the blocklist entry to `AmazonMobileLLC`
+> as above. Note that FluentFlyout caches app names statically, so **FluentFlyout has to be
+> restarted** either way.
 
 ## Settings
 
-Right-click the taskbar tray icon:
+Right-click the tray icon:
 
-- **Show log** — retrieval log (for bug reports)
+- **Show log** - the capture log, for bug reports
 - **Metadata source**
-  - `Automatic` (default) — CDP if the debug port is available, otherwise notifications
-  - `Debug port only` — CDP only. Never uses the notification listener
-  - `Notifications only` — previous method. Does not restart Amazon Music or open a debug port
-- **Restart with debug port** — switch manually
-- **Always run with debug port** — default ON. If Amazon Music is found running without a debug port, it is restarted (including when you started it yourself)
-- **Hide Amazon Music track-change notifications** — default OFF. Amazon Music notifications are not removed and keep accumulating in the notification center, so enable this to remove them automatically after processing
-- **Save artwork for offline use** — default OFF. When ON, downloaded artwork is stored locally so it can be displayed offline (up to 100 items)
-- **Language** — `English` / `日本語`. Default English; the change takes effect immediately
+  - `Automatic` (default) - CDP when the debug port is usable, notifications otherwise
+  - `Debug port only` - CDP only. The notification listener is never used
+  - `Notifications only` - the original approach. Amazon Music is not restarted and no debug port
+    is opened
+- **Restart with debug port** - swap it over manually
+- **Always run with debug port** - on by default. When an Amazon Music running without the debug
+  port is found, it is relaunched (including when you started it yourself)
+- **Session priority** - off by default. Takes the "current session" back from Amazon Music's own
+  session (see [Session priority](#session-priority))
+- **Remove Amazon Music track-change notifications from Notification Center** - off by default.
+  Amazon Music's notifications never expire and pile up in Notification Center, so turn this on to
+  have them removed after processing. Anything already piled up is cleared at the moment you turn
+  it on
+- **Also hide track-change banners** - on by default, but it only takes effect together with the
+  setting above. It sets `ShowBanner` to off for Amazon Music in Windows' notification settings. You
+  can confirm it under Settings > System > Notifications > Amazon Music, and turning the toggle back
+  off restores the original value. **Turn it off before uninstalling** - the setting outlives the
+  bridge
+- **Save artwork for offline use** - off by default. When on, downloaded artwork is stored locally
+  so it can be shown offline (up to 100 items)
+- **Language** - `English` / `日本語`. Until you pick one, the bridge follows the Windows display
+  language. The change takes effect immediately
 
-Auto-start is enabled by default. It can be toggled in Settings > Apps > Startup.
+Launch at startup is enabled by default. It can be toggled from Settings > Apps > Startup.
 
 ### About the debug port (important)
 
-With a CDP setting, Amazon Music runs with `--remote-debugging-port`. In that state, **any process on the same PC can connect to Amazon Music's renderer without authentication and run arbitrary JavaScript in the signed-in session.**
+With CDP enabled, Amazon Music runs with `--remote-debugging-port`. In that state **any process on
+the same PC can connect to Amazon Music's renderer without authentication and run arbitrary
+JavaScript in your signed-in session.**
 
-As a mitigation, the app chooses a random port from the dynamic range on first run rather than the conventional 9222, and stores it in `settings.json`. This is **a mitigation, not a solution** (it can still be found by port scanning and `/json/version`).
-If that is not acceptable, choose `Notifications only`.
+As a mitigation, instead of the customary 9222 the app picks a random port from the dynamic range
+on first run and saves it to `settings.json`. This is a **mitigation, not a fix** - a port scan plus
+`/json/version` can still identify it. If that is not acceptable to you, choose `Notifications only`.
 
 ---
 
 ## Limitations
 
-CDP method (default):
+CDP mode (default):
 
-- **Amazon Music is restarted.** If it is running without a debug port, it is replaced, so playback is interrupted and the playback position returns to the start of the track. This also applies immediately after you start it yourself (measured 13 seconds from detection to connection). If this is annoying, turn **Always run with debug port** OFF
-- **There is a security trade-off with the debug port** (see above)
-- **This depends on Amazon Music's internal implementation.** It currently reads the Vuex store of CEF 79 / Vue 2. If an app update makes the store unavailable, it falls back to reading the DOM, but in that case **the album name becomes empty** (the DOM only contains the playlist name, so the app returns empty rather than an incorrect value). If that also fails, it falls back to notifications
-- **Track changes can be detected up to 2 seconds late.** Enabling protocol domains or keeping a script resident in the running app prevents Amazon Music from starting, so the app deliberately uses read-only polling
+- **It restarts Amazon Music.** If Amazon Music is running without the debug port it gets swapped
+  out, which interrupts playback and returns the position to the start of the track. That includes
+  right after you launch it yourself (measured: 13 seconds from detection to a completed
+  connection). If that is annoying, turn **Always run with debug port** off
+- **The debug port carries a security trade-off** (above)
+- **It depends on Amazon Music's internals.** Today it reads the CEF 79 / Vue 2 Vuex store. If an
+  app update makes the store unreadable it falls back to reading the DOM, and in that case **the
+  album name will be empty** - the DOM only has the playlist name, and an empty value is preferable
+  to a wrong one. If that fails too it falls back to the notification mode
+- **Track changes are detected with up to a 2-second delay.** Enabling protocol domains on a
+  running app or keeping a script resident prevents Amazon Music from starting, so the app sticks
+  to read-only polling
 
-Notifications method:
+Notification mode:
 
-- **It does not work if Amazon Music notifications are OFF**
-- **Tracks are not updated while the Amazon Music window is in the foreground.** When Amazon Music has focus, it **does not publish** track-change toasts (they are not merely hidden; they are never created). In that state Amazon Music's own SMTC also does not expose the title, so there is no information to retrieve. **This is the reason the CDP method exists**
-- **Track length is best effort.** If the track is not in Amazon Music's catalog cache, no length is available
-- **Playback position is estimated.** It is calculated from the time elapsed since the track change, so seeking in Amazon Music causes the position to be wrong until the next track change
+- **It does not work if Amazon Music's notifications are off**
+- **The track will not update while the Amazon Music window stays in the foreground.** Amazon Music
+  does not **emit** a track-change toast while it has focus - the toast is not merely hidden, it is
+  never created. In that state Amazon Music's own SMTC has no title either, so there is nothing to
+  read. **This is the reason CDP mode exists**
+- **Track length is best effort.** If the track is not in Amazon Music's catalog cache, no length
+  is available
+- **The playback position is estimated.** It is computed from the time elapsed since the track
+  change, so seeking inside Amazon Music makes the position drift until the next track change
+- **Removing notifications from the notification center cannot suppress the banner.** By the time
+  `NotificationChanged` arrives Windows has already drawn the banner, so only the notification
+  center entry can be removed. Stopping the banner itself requires the Windows-side setting
+  (**Also hide track-change banners**)
+- **Amazon Music's toasts do not identify their publisher.** The toast's AUMID resolves to no app,
+  so `AppInfo` throws. Removal is therefore decided by "the publisher cannot be read" and "three
+  lines of text with a non-empty title and artist". Another app's notification matching the same
+  conditions could still be removed, so every removed notification is recorded in `bridge.log`
 
-Common:
+Both modes:
 
-- **Nothing is published while Amazon Music is not running.** The app watches the process lifecycle directly, so the session does not remain after a normal exit or a force-kill. The only exception is while switching to a debug port, when the display is kept for 30–45 seconds. This grace period is purely time-based, so if you exit Amazon Music immediately after the switch, the session disappears when the grace period ends (the same applies if the switch fails)
-- **Seek operations are not accepted.** With CDP the app can accurately *display* the playback position, but it does not forward seek requests from scrobblers to Amazon Music
-- Behavior with Focus Assist (concentration mode) enabled has not been verified
+- **Nothing is published while Amazon Music is not running.** The app watches the process directly,
+  so no session is left behind on either a normal exit or a forced kill. The only exception is
+  during the swap to a debug-port instance, where the display is kept until a 30-45 second grace
+  period elapses. That grace period only expires on time, so if you quit Amazon Music right after a
+  swap, the session disappears when the grace period ends. The same applies when a swap fails
+- **Seeking is not accepted.** CDP mode can *show* the playback position accurately, but there is
+  no way to relay a seek request from the scrubber to Amazon Music
+- Behavior with Focus Assist enabled has not been tested
 
 ## Verification status
 
 Confirmed on real hardware (Amazon Music 9.5.2.0 / CEF 79.1.38 / Store version):
 
-- **The bridge follows track changes even while Amazon Music is pinned in the foreground.** It was also confirmed that the notification artwork file's modification time did not change at all during the same period (i.e. no toast was being produced)
-- The album name is the actual album, not the playlist name
-- Playback position and track length from CDP appear in the SMTC timeline
-- Artwork retrieval and display (fetched from the CDN, no authentication required)
-- **Automatic replacement when Amazon Music is started normally** (13 seconds from detection to connection)
-- Discovering an already-running Amazon Music on another port through `DevToolsActivePort` and reusing it (no unnecessary restart)
-- Giving up after 3 failed start attempts and leaving a log entry
-- `KeepArtworkCache` writes nothing to disk when it is OFF (the default)
+- **Track changes are followed even with Amazon Music pinned to the foreground.** Also confirmed
+  that the notification artwork file's timestamp never moved during the same period, i.e. no toast
+  was emitted
+- The album name is the real album, not the playlist name
+- Playback position and track length from CDP land on the SMTC timeline
+- Artwork is fetched and displayed (from the CDN, no authentication needed)
+- **Automatic swap when Amazon Music is started normally** (13 seconds from detection to a
+  completed connection)
+- An Amazon Music already running on another port is found via `DevToolsActivePort` and reused,
+  avoiding an unnecessary restart
+- Repeated launch failures give up after 3 attempts and leave a log entry
+- Nothing is written to disk while `KeepArtworkCache` is off (the default)
 - The bridge does not start on its own while Amazon Music is not running
-- Retrieving title / artist / album / artwork from notifications
-- Catch-up at startup (immediately reflecting the currently playing track)
-- Synchronizing play / pause state
-- Pause / Play from the bridge's session being forwarded to Amazon Music
-- Retrieving track length and reflecting it in the SMTC timeline
-- Generating a signed `.msix`
-- The app stays resident after closing the log window (tested via both × and Alt+F4)
+- Title / artist / album / artwork capture from notifications
+- Catch-up at startup: the currently playing track is reflected immediately
+- Play / pause state synchronization
+- Pause / Play from the bridge's session are relayed to Amazon Music
+- Track length capture and its reflection on the SMTC timeline
+- Producing a signed `.msix`
+- The app stays resident after the log window is closed (both the x and Alt+F4 paths measured)
 
-Not yet verified:
+Not yet confirmed:
 
-- **The bridge session disappearing when Amazon Music exits** (normal exit, force-kill, notifications-only mode). Implemented but not verified on real hardware
-- **The display being kept during a restart caused by replacement.** Implemented but not verified on real hardware
-- Installing the signed `.msix` in a clean environment (verified on the development machine using a registered layout)
+- **The bridge's session disappears when Amazon Music exits** (normal exit, forced kill,
+  notifications-only mode). Implemented but not verified on hardware
+- **The display is kept during the restart caused by a swap.** Implemented but not verified on
+  hardware
+- **`bridge.log` is written to `LocalState`.** The shipped version wrote to the read-only package
+  root, so it was never actually written. Fixed but not verified on hardware
+- **Banner suppression (`ShowBanner` = 0) works.** It disables MSIX registry virtualization via
+  `windows.registryWriteVirtualization` before writing. Implemented but not verified on hardware
+- **Bulk removal of piled-up notifications**, i.e. the cleanup when the setting is turned on later.
+  Implemented but not verified on hardware
+- **Session priority** (re-registering the session when Amazon Music takes the current slot) and
+  its effect on scrobblers. Implemented but not verified on hardware
+- Installing the signed `.msix` on a clean environment - the dev machine was verified with a
+  registered layout
 - Actual scrobbling with Pano Scrobbler
-- The non-Store (exe) version of Amazon Music — path resolution is implemented but not verified on real hardware. The CDP startup path is Store (MSIX) only
+- The non-Store (exe) version of Amazon Music - path resolution is implemented but not verified on
+  hardware. Note that the CDP launch path is Store (MSIX) only
 - Metadata during podcast / video playback
-- Stability during long continuous operation (several hours)
+- Stability over long continuous runs (multiple hours)
 
 ---
 
 ## Building from source
 
-Requirements: .NET 10 SDK, Developer Mode ON
+Requires: .NET 10 SDK, Developer Mode on
 
 ```powershell
 .\tools\build-dev.ps1
 ```
 
-Because it uses `Add-AppxPackage -Register`, which provides a package identity without signing, no certificate is needed for iterative development (the `userNotificationListener` capability cannot be declared without a package identity, so an unpackaged exe does not work).
+It uses `Add-AppxPackage -Register`, which gives a package identity without signing, so no
+certificate is needed while iterating. (The `userNotificationListener` capability cannot be
+declared without a package identity, so an unpackaged exe will not do.)
 
-Signed package for distribution:
+A signed package for distribution:
 
 ```powershell
 .\tools\pack-release.ps1 -Version 1.0.0 -OutputName AmazonMusic-SMTC-Bridge_v1.0.0
 ```
 
-### Releases (GitHub Actions)
+### Releasing (GitHub Actions)
 
-Run the workflow manually from GitHub under **Actions > Release > Run workflow**. There are two ways to specify the version:
+Run it manually from GitHub's **Actions > Release > Run workflow**. There are two ways to specify
+the version:
 
-- **Create a new tag**: choose a branch and enter `v1.0.0` in "Version" (entering `1.0.0` without the `v` is equivalent; the tag will always be `v1.0.0`)
-- **Select an existing tag**: choose an existing tag under "Use workflow from" and leave "Version" empty
+- **Create a new tag**: pick a branch and enter `v1.0.0` under Version (dropping the `v` and
+  entering `1.0.0` is equivalent - the tag is always `v1.0.0`)
+- **Use an existing tag**: pick the tag under "Use workflow from" and leave Version empty
 
-It can also be run from the command line (specify the file name, not the workflow name):
+It can also be run from the command line - specify the file name, not the workflow name:
 
 ```powershell
 gh workflow run release.yml -f version=1.0.0
 ```
 
-The workflow builds, signs, and packages the app, then attaches `AmazonMusic-SMTC-Bridge_v1.0.0.msix`, `AmazonMusic-SMTC-Bridge_v1.0.0.cer`, and `AmazonMusic-SMTC-Bridge_v1.0.0_install.cmd` to the release.
+The workflow builds, signs, and packages, then attaches
+`AmazonMusic-SMTC-Bridge_v1.0.0.msix`, `AmazonMusic-SMTC-Bridge_v1.0.0.cer`, and
+`AmazonMusic-SMTC-Bridge_v1.0.0_install.cmd` to the Release.
 
-#### Pre-releases (beta)
+#### Prereleases (beta)
 
-You can add a pre-release identifier such as `v1.2.0-beta1`. A version specified in this form is always published as a pre-release, regardless of the "Publish as pre-release" checkbox.
+A prerelease identifier such as `v1.2.0-beta1` can be appended. Anything in that form is always
+published as a prerelease, regardless of the "Publish as a pre-release" checkbox.
 
-The MSIX `Identity/Version` is **numeric only and has four parts**, so it cannot contain a string like `-beta1`. The identifier is therefore **folded entirely into a single revision number**. The only allowed identifiers are **`alpha` / `beta` / `rc` followed by a number from 1 to 9999** (an identifier without a number such as `-beta`, one with a separator such as `-rc.1`, or an undefined identifier such as `-preview1` produces an error).
+An MSIX `Identity/Version` is **four numeric parts only** and cannot carry a string like `-beta1`.
+The identifier is therefore **folded entirely into the single revision number**. The usable
+identifiers are limited to **`alpha` / `beta` / `rc` followed by a number from 1 to 9999**. A bare
+`-beta` with no number, a separated form like `-rc.1`, or an undefined identifier like `-preview1`
+are all errors.
 
-Revisions are allocated **per series in blocks of ten thousand, plus the number** (`alpha` → 10000s, `beta` → 20000s, `rc` → 30000s). If only the number were used, `-alpha1` and `-beta1` would have the same package version, and installing one on a machine that already has the other would fail with `0x80073CFB` (the same version cannot be replaced). `install.cmd` cannot recover from this error either, and uninstalling (which loses settings and cache) would be required, so the series is included in the version number.
+The revision is **a 10000-block assigned per series, plus the number** (`alpha` -> 10000s,
+`beta` -> 20000s, `rc` -> 30000s). Using the number alone would give `-alpha1` and `-beta1` the same
+package version, and installing one over the other would fail with `0x80073CFB` (a package of the
+same version cannot be replaced). That error cannot be recovered from by `install.cmd` either and
+requires an uninstall - losing settings and cache - which is why the series is encoded into the
+version too.
 
 | Input | Tag / asset name | Package version |
 |---|---|---|
@@ -252,21 +367,28 @@ Revisions are allocated **per series in blocks of ten thousand, plus the number*
 | `v1.2.0-rc1` | `v1.2.0-rc1` | `1.2.0.30001` |
 | `v1.2.0` | `v1.2.0` | `1.2.0.0` |
 
-> **Updating from beta to the final release**
-> The final release's revision is `0`, so it is numerically lower than beta. `install.cmd` automatically retries with `-ForceUpdateFromAnyVersion`, so it can update in place, but **if you use `Add-AppxPackage` manually you need the same switch**:
+> **Updating from a beta to the final release**
+> The final release's revision is `0`, which is numerically lower than the beta's. `install.cmd`
+> retries automatically with `-ForceUpdateFromAnyVersion` so the update just works, but **a manual
+> `Add-AppxPackage` needs that switch**.
 >
 > ```powershell
 > Add-AppxPackage .\AmazonMusic-SMTC-Bridge_v1.2.0.msix -ForceUpdateFromAnyVersion
 > ```
 
-The installer is based on `pkg\install.cmd` and embeds the release's package download URL, file name, and signing certificate thumbprint. An `.msix` that does not match the embedded thumbprint will not be installed. **Each release gets its own file**, so the file name includes the version (generated automatically by `pack-release.ps1`).
+The installer is `pkg\install.cmd` used as a template, with that release's package download URL,
+file name, and signing certificate thumbprint baked in. A `.msix` whose thumbprint does not match
+the embedded one aborts the install. Because it is **a file specific to each release**, the version
+is part of the file name too - `pack-release.ps1` generates it automatically.
 
-Signing uses a fixed certificate registered in the following Secrets (`CN=AmazonMusicSmtc`, valid until 2036-08-01):
+Signing uses a fixed certificate (`CN=AmazonMusicSmtc`, valid until 2036-08-01) stored in these
+Secrets:
 
-- `SIGNING_PFX_BASE64` — the `.pfx` encoded as Base64
-- `SIGNING_PFX_PASSWORD` — the password for that `.pfx`
+- `SIGNING_PFX_BASE64` - the `.pfx` in Base64
+- `SIGNING_PFX_PASSWORD` - that `.pfx`'s password
 
-If these are not set, a new self-signed certificate is created on every run, and users would have to trust a different certificate on every update. If you replace the certificate, update both values together:
+If they are unset, a fresh self-signed certificate is created on every run and users have to trust
+a different certificate with every update. When replacing the certificate, update both together:
 
 ```powershell
 $pw  = '<new password>'
@@ -278,7 +400,7 @@ gh secret set SIGNING_PFX_PASSWORD --body $pw
 Remove-Item $pfx
 ```
 
-A diagnostic script for inspecting the contents of SMTC:
+A verification script that dumps what is on SMTC:
 
 ```powershell
 .\tools\dump-smtc.ps1
