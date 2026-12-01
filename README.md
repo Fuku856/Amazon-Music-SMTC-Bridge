@@ -67,17 +67,6 @@ Amazon Music's Local Storage    ──> track length (best effort)
 > The second link shown at the bottom of the player is the **playback context (playlist name)**,
 > not the album, so it is deliberately not read.
 
-### Session priority
-
-Windows picks one SMTC session as the "current" one - the session media keys, the Windows media
-flyout and many SMTC consumers act on. There is no API to choose it. When **Session priority** is
-turned on and Windows hands the current session to Amazon Music's own (empty) session, the bridge
-briefly unregisters and re-registers its session so that it becomes the most recent source again.
-
-This is best effort and **off by default**: the media UI may flicker for a moment, and Amazon Music
-can take the slot back on a later playback event. Tools that let you pick apps individually, such as
-Pano Scrobbler, read every session and do not need it.
-
 ---
 
 ## Requirements
@@ -178,7 +167,7 @@ Right-click the tray icon:
 - **Always run with debug port** - on by default. When an Amazon Music running without the debug
   port is found, it is relaunched (including when you started it yourself)
 - **Session priority** - off by default. Takes the "current session" back from Amazon Music's own
-  session (see [Session priority](#session-priority))
+  session (see [About session priority](#about-session-priority))
 - **Remove Amazon Music track-change notifications from Notification Center** - off by default.
   Amazon Music's notifications never expire and pile up in Notification Center, so turn this on to
   have them removed after processing. Anything already piled up is cleared at the moment you turn
@@ -194,6 +183,17 @@ Right-click the tray icon:
   language. The change takes effect immediately
 
 Launch at startup is enabled by default. It can be toggled from Settings > Apps > Startup.
+
+### About session priority
+
+Windows picks one SMTC session as the "current" one - the session media keys, the Windows media
+flyout and many SMTC consumers act on. There is no API to choose it. When **Session priority** is
+turned on and Windows hands the current session to Amazon Music's own (empty) session, the bridge
+briefly unregisters and re-registers its session so that it becomes the most recent source again.
+
+This is best effort and **off by default**: the media UI may flicker for a moment, and Amazon Music
+can take the slot back on a later playback event. Tools that let you pick apps individually, such as
+Pano Scrobbler, read every session and do not need it.
 
 ### About the debug port (important)
 
