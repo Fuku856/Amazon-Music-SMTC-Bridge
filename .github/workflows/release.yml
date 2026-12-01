@@ -182,7 +182,7 @@ jobs:
              Add-AppxPackage .\{NAME}.msix
              ```
 
-          Double-clicking the `.cer` only imports the certificate into the current user's store and results in `0x800B0109` during installation. Always use the commands above (or choose "Local Machine" → "Trusted Publishers" in the wizard).
+          Double-clicking the `.cer` only imports the certificate into the current user's store and results in `0x800B0109` during installation. Always use the commands above (or choose "Local Machine" → "Trusted People" in the wizard).
           </details>
 
           See the README for details.
